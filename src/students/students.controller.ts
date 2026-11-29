@@ -29,7 +29,7 @@ import { UpdateStudentDto } from './dto/update-student.dto/update-student.dto.js
 import { ApiErrorResponse, StudentResponse } from '../openapi/api-models.js';
 
 @ApiTags('Estudiantes')
-@Controller('students')
+@Controller({ path: 'students', version: '1' })
 export class StudentsController {
   constructor(private readonly studentsService: StudentsService) {}
 

@@ -94,6 +94,43 @@
         "description": "Contrato: GET /api/v1/auth/me. Requiere Bearer JWT; sin token responde 401."
       },
       "response": []
+    },
+    {
+      "name": "5. Verificar autorización de escritura",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('La cuenta student recibe 403 al crear cursos', function () {",
+              "  pm.response.to.have.status(403);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.statusCode).to.eql(403);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Curso de prueba\",\n  \"level\": \"beginner\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/courses",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "courses"]
+        },
+        "description": "Contrato: POST /api/v1/courses. Usa el token de la cuenta registrada (rol student) y espera 403 Forbidden; la ruta requiere teacher o admin. El body de respuesta sigue el esquema de error común."
+      },
+      "response": []
     }
   ],
   "variable": [

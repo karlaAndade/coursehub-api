@@ -3,7 +3,7 @@ import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AppService } from './app.service.js';
 
 @ApiTags('Servicio')
-@Controller()
+@Controller({ path: '', version: '1' })
 export class AppController {
   constructor(private readonly appService: AppService) {}
 

@@ -35,7 +35,7 @@ import {
 } from '../openapi/api-models.js';
 
 @ApiTags('Matrículas')
-@Controller()
+@Controller({ path: '', version: '1' })
 export class EnrollmentsController {
   constructor(private readonly enrollmentsService: EnrollmentsService) {}
 

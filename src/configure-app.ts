@@ -1,4 +1,8 @@
-import { ValidationPipe, type INestApplication } from '@nestjs/common';
+import {
+  ValidationPipe,
+  VersioningType,
+  type INestApplication,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ApiExceptionFilter } from './common/http/api-exception.filter.js';
 import { RequestLoggingMiddleware } from './common/http/request-logging.middleware.js';
@@ -9,7 +13,8 @@ export function configureApp(app: INestApplication): void {
   const config = app.get(ConfigService);
   const requestLogging = new RequestLoggingMiddleware();
 
-  app.setGlobalPrefix('api/v1');
+  app.setGlobalPrefix('api');
+  app.enableVersioning({ type: VersioningType.URI });
   app.enableCors(createCorsOptions(config.getOrThrow<string>('CORS_ORIGINS')));
   app.use(requestLogging.use.bind(requestLogging));
   app.useGlobalFilters(new ApiExceptionFilter());

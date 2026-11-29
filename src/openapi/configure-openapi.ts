@@ -38,8 +38,8 @@ export function configureOpenApi(app: INestApplication): void {
       UserResponse,
     ],
   });
-  SwaggerModule.setup('docs', app, document, {
-    jsonDocumentUrl: 'docs-json',
+  SwaggerModule.setup('v1/docs', app, document, {
+    jsonDocumentUrl: 'v1/docs-json',
     useGlobalPrefix: true,
   });
 }

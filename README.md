@@ -40,14 +40,14 @@ La API queda disponible bajo `http://localhost:3000/api/v1`. La versión públic
 - Los consumidores deben fijar la versión mayor que usan y revisar el documento OpenAPI publicado antes de actualizar su integración. Esta política no implica soporte indefinido de una versión ni garantiza compatibilidad con cambios que no estén descritos en el contrato.
 - Antes de retirar una versión o una operación se publicará el aviso de deprecación y la fecha prevista de retirada en la documentación de esa versión. La duración del periodo de transición se anunciará en ese aviso; no se asume un plazo que todavía no haya sido publicado.
 
-La colección Postman importable está en [`postman/CourseHub API.postman_collection.json`](./postman/CourseHub%20API.postman_collection.json). Define `baseUrl` y completa `email` y `password` en un entorno local no exportado; crea también `accessToken` como variable secreta de entorno, donde se guardará el JWT al iniciar sesión. Ejecuta las solicitudes en orden: registrar cuenta, iniciar sesión, leer cursos y consultar `/auth/me`. La documentación Swagger agrupa el contrato por Autenticación, Cursos, Estudiantes y Matrículas; `GET /auth/me` muestra Bearer JWT y su respuesta `401`, mientras las operaciones de cursos con roles describen `401` y `403`.
+La colección Postman importable está en [`postman/CourseHub API.postman_collection.json`](./postman/CourseHub%20API.postman_collection.json). Define `baseUrl` y completa `email` y `password` en un entorno local no exportado; crea también `accessToken` como variable secreta de entorno, donde se guardará el JWT al iniciar sesión. Ejecuta las solicitudes en orden: registrar cuenta, iniciar sesión, leer cursos, consultar `/auth/me` y crear un curso para comprobar el `403` esperado de una cuenta `student`. La documentación Swagger agrupa el contrato por Autenticación, Cursos, Estudiantes y Matrículas; `GET /auth/me` muestra Bearer JWT y su respuesta `401`, mientras las operaciones de cursos con roles describen `401` y `403`.
 
 | Paso de la demostración | Solicitud de la colección | Contrato en Swagger |
 |---|---|---|
 | Registrar o iniciar sesión | `1. Registrar cuenta` o `2. Iniciar sesión` | **Autenticación** → `POST /api/v1/auth/register` o `POST /api/v1/auth/login` |
 | Leer un recurso | `3. Leer cursos` | **Cursos** → `GET /api/v1/courses` |
 | Ejecutar una operación protegida | `4. Verificar identidad` | **Autenticación** → `GET /api/v1/auth/me`, Bearer JWT y `401` |
-| Verificar autorización por rol | `POST /courses`, `PATCH /courses/:id` o `DELETE /courses/:id` | **Cursos** → muestra Bearer JWT y errores `401`/`403` según rol |
+| Verificar autorización por rol | `5. Verificar autorización de escritura` | **Cursos** → `POST /api/v1/courses`, Bearer JWT y respuesta `403` para `student` |
 
 Con `DATABASE_SYNCHRONIZE=true`, las tablas `courses`, `students` y `enrollments` se crean solas al arrancar.
 
