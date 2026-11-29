@@ -33,6 +33,13 @@ Copia `.env.example` como `.env` y completa los valores reales. El archivo `.env
 
 La API queda disponible bajo `http://localhost:3000/api/v1`. La versión pública vigente es `1.0.0`; Swagger UI está en `http://localhost:3000/api/v1/docs` y el documento OpenAPI JSON en `http://localhost:3000/api/v1/docs-json`. Los ejemplos de rutas de las tablas siguientes son relativos al prefijo `/api/v1`.
 
+### Política de versionado
+
+- La versión mayor se identifica en la ruta: `/api/v1`. Los cambios incompatibles —por ejemplo, eliminar o renombrar rutas/campos, cambiar tipos o alterar el significado de una operación— requieren una nueva versión mayor (`/api/v2`); no se cambian silenciosamente dentro de `/api/v1`.
+- La versión publicada del contrato OpenAPI usa `MAJOR.MINOR.PATCH` (`1.0.0` actualmente). Cambios compatibles y aditivos incrementan `MINOR`; correcciones del contrato que no alteran el comportamiento incrementan `PATCH`. La versión menor/parche no cambia el prefijo de rutas.
+- Los consumidores deben fijar la versión mayor que usan y revisar el documento OpenAPI publicado antes de actualizar su integración. Esta política no implica soporte indefinido de una versión ni garantiza compatibilidad con cambios que no estén descritos en el contrato.
+- Antes de retirar una versión o una operación se publicará el aviso de deprecación y la fecha prevista de retirada en la documentación de esa versión. La duración del periodo de transición se anunciará en ese aviso; no se asume un plazo que todavía no haya sido publicado.
+
 La colección Postman importable está en [`postman/CourseHub API.postman_collection.json`](./postman/CourseHub%20API.postman_collection.json). Define `baseUrl` y completa `email` y `password` en un entorno local no exportado; crea también `accessToken` como variable secreta de entorno, donde se guardará el JWT al iniciar sesión. Ejecuta las solicitudes en orden: registrar cuenta, iniciar sesión, leer cursos y consultar `/auth/me`. La documentación Swagger agrupa el contrato por Autenticación, Cursos, Estudiantes y Matrículas; `GET /auth/me` muestra Bearer JWT y su respuesta `401`, mientras las operaciones de cursos con roles describen `401` y `403`.
 
 | Paso de la demostración | Solicitud de la colección | Contrato en Swagger |
