@@ -9,6 +9,7 @@ export function configureApp(app: INestApplication): void {
   const config = app.get(ConfigService);
   const requestLogging = new RequestLoggingMiddleware();
 
+  app.setGlobalPrefix('api/v1');
   app.enableCors(createCorsOptions(config.getOrThrow<string>('CORS_ORIGINS')));
   app.use(requestLogging.use.bind(requestLogging));
   app.useGlobalFilters(new ApiExceptionFilter());

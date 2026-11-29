@@ -1,11 +1,22 @@
-import { Controller, Get } from "@nestjs/common";
-import { WelcomeService } from "./welcome.service.js";
+import { Controller, Get } from '@nestjs/common';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { WelcomeService } from './welcome.service.js';
 
-@Controller("welcome")
+@ApiTags('Servicio')
+@Controller('welcome')
 export class WelcomeController {
   constructor(private readonly welcomeService: WelcomeService) {}
 
   @Get()
+  @ApiOperation({ summary: 'Obtener el mensaje de bienvenida' })
+  @ApiOkResponse({
+    schema: {
+      type: 'object',
+      properties: {
+        message: { type: 'string', example: 'Bienvenido a coursehub API' },
+      },
+    },
+  })
   getWelcome(): { message: string } {
     return this.welcomeService.getMessage();
   }

@@ -5,6 +5,7 @@ import { DataSource, In } from 'typeorm';
 import request from 'supertest';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
+import { configureOpenApi } from '../src/openapi/configure-openapi.js';
 import { Course } from '../src/courses/entities/course.entity.js';
 import { User } from '../src/users/entities/user.entity.js';
 import { UserRole } from '../src/users/user-role.enum.js';
@@ -26,10 +27,11 @@ describe('CourseHub API (e2e)', () => {
 
     app = moduleFixture.createNestApplication();
     configureApp(app);
+    configureOpenApi(app);
     await app.init();
 
     await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/api/v1/auth/register')
       .send({ email: teacherEmail, password })
       .expect(201)
       .then(({ body }) => {
@@ -42,18 +44,18 @@ describe('CourseHub API (e2e)', () => {
       .update({ id: teacherId }, { role: UserRole.TEACHER });
 
     const teacherLogin = await request(app.getHttpServer())
-      .post('/auth/login')
+      .post('/api/v1/auth/login')
       .send({ email: teacherEmail, password })
       .expect(200);
     teacherToken = teacherLogin.body.accessToken;
 
     await request(app.getHttpServer())
-      .post('/auth/register')
+      .post('/api/v1/auth/register')
       .send({ email: studentEmail, password })
       .expect(201);
 
     const studentLogin = await request(app.getHttpServer())
-      .post('/auth/login')
+      .post('/api/v1/auth/login')
       .send({ email: studentEmail, password })
       .expect(200);
     studentToken = studentLogin.body.accessToken;
@@ -90,7 +92,7 @@ describe('CourseHub API (e2e)', () => {
 
   it('serves the public course list from the test database', async () => {
     const response = await request(app.getHttpServer())
-      .get('/courses')
+      .get('/api/v1/courses')
       .expect(200);
 
     expect(response.body.items).toEqual(expect.any(Array));
@@ -104,14 +106,64 @@ describe('CourseHub API (e2e)', () => {
 
   it('serves the public welcome route over HTTP', () => {
     return request(app.getHttpServer())
-      .get('/welcome')
+      .get('/api/v1/welcome')
       .expect(200)
       .expect({ message: 'Bienvenido a coursehub API' });
   });
 
+  it('publishes the versioned OpenAPI contract and documents protected routes', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/api/v1/docs-json')
+      .expect(200);
+
+    expect(response.body.info.version).toBe('1.0.0');
+    expect(response.body.paths).toHaveProperty('/api/v1/auth/register');
+    expect(response.body.paths).toHaveProperty('/api/v1/auth/login');
+    expect(response.body.paths).toHaveProperty('/api/v1/courses');
+    expect(response.body.paths).toHaveProperty('/api/v1/courses/{id}');
+    expect(response.body.paths).toHaveProperty('/api/v1/students');
+    expect(response.body.paths).toHaveProperty('/api/v1/students/{id}');
+    expect(response.body.paths).toHaveProperty('/api/v1/enrollments');
+    expect(response.body.paths).toHaveProperty(
+      '/api/v1/students/{studentId}/enrollments',
+    );
+    expect(response.body.components.schemas).toHaveProperty(
+      'CreateCourseDto',
+    );
+    expect(response.body.components.schemas).toHaveProperty(
+      'CreateStudentDto',
+    );
+    expect(response.body.components.schemas).toHaveProperty(
+      'CreateEnrollmentDto',
+    );
+    expect(response.body.paths['/api/v1/auth/me'].get.security).toContainEqual({
+      bearer: [],
+    });
+    expect(response.body.paths['/api/v1/auth/me'].get.responses).toHaveProperty(
+      '401',
+    );
+    expect(
+      response.body.paths['/api/v1/courses'].post.responses,
+    ).toHaveProperty('401');
+    expect(
+      response.body.paths['/api/v1/courses'].post.responses,
+    ).toHaveProperty('403');
+    expect(
+      response.body.components.schemas.RegisterDto.properties.password,
+    ).toMatchObject({ writeOnly: true });
+    expect(
+      response.body.components.schemas.RegisteredUserResponse.properties,
+    ).not.toHaveProperty('password');
+    expect(response.body.components.securitySchemes.bearer).toMatchObject({
+      type: 'http',
+      scheme: 'bearer',
+      bearerFormat: 'JWT',
+    });
+  });
+
   it('authenticates a persisted test user on a protected route', async () => {
     const response = await request(app.getHttpServer())
-      .get('/auth/me')
+      .get('/api/v1/auth/me')
       .set('Authorization', 'Bearer ' + studentToken)
       .expect(200);
 
@@ -125,7 +177,7 @@ describe('CourseHub API (e2e)', () => {
   it('allows a teacher to create a course owned by their account', async () => {
     const title = `e2e-course-${runId}`;
     const response = await request(app.getHttpServer())
-      .post('/courses')
+      .post('/api/v1/courses')
       .set('Authorization', 'Bearer ' + teacherToken)
       .send({ title, level: 'beginner' })
       .expect(201);
@@ -138,7 +190,7 @@ describe('CourseHub API (e2e)', () => {
     });
 
     await request(app.getHttpServer())
-      .get(`/courses/${response.body.id}`)
+      .get(`/api/v1/courses/${response.body.id}`)
       .expect(200)
       .expect(({ body }) => {
         expect(body).toMatchObject({
@@ -151,14 +203,14 @@ describe('CourseHub API (e2e)', () => {
 
   it('rejects course creation without an access token', () => {
     return request(app.getHttpServer())
-      .post('/courses')
+      .post('/api/v1/courses')
       .send({ title: `unauthenticated-${runId}`, level: 'beginner' })
       .expect(401);
   });
 
   it('forbids a student from creating a course', () => {
     return request(app.getHttpServer())
-      .post('/courses')
+      .post('/api/v1/courses')
       .set('Authorization', 'Bearer ' + studentToken)
       .send({ title: `forbidden-${runId}`, level: 'beginner' })
       .expect(403);

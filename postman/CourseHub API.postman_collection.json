@@ -1,0 +1,105 @@
+{
+  "info": {
+    "_postman_id": "56e1675a-847f-4f69-9ed1-8c48a8d1a96b",
+    "name": "CourseHub API · local",
+    "description": "Flujo local: registrar, iniciar sesión, consultar cursos y verificar una operación protegida. Configure email y password en un entorno local de Postman; no exporte valores reales.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Registrar cuenta",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/register",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "register"]
+        },
+        "description": "Contrato: POST /api/v1/auth/register. Crea una cuenta con rol student. La contraseña debe tener entre 8 y 72 caracteres."
+      },
+      "response": []
+    },
+    {
+      "name": "2. Iniciar sesión",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Responde con JWT y usuario', function () {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.accessToken).to.be.a('string').and.not.empty;",
+              "  pm.expect(body.user).to.have.property('role');",
+              "  pm.environment.set('accessToken', body.accessToken);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}",
+          "options": { "raw": { "language": "json" } }
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/login",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "login"]
+        },
+        "description": "Contrato: POST /api/v1/auth/login. Guarda el accessToken en el entorno local activo de Postman; crea allí esta variable como secreta."
+      },
+      "response": []
+    },
+    {
+      "name": "3. Leer cursos",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/courses?page=1&limit=10",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "courses"],
+          "query": [
+            { "key": "page", "value": "1" },
+            { "key": "limit", "value": "10" }
+          ]
+        },
+        "description": "Contrato: GET /api/v1/courses. Operación pública; devuelve items y meta."
+      },
+      "response": []
+    },
+    {
+      "name": "4. Verificar identidad (protegida)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{accessToken}}" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/auth/me",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "auth", "me"]
+        },
+        "description": "Contrato: GET /api/v1/auth/me. Requiere Bearer JWT; sin token responde 401."
+      },
+      "response": []
+    }
+  ],
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000", "type": "string" },
+    { "key": "email", "value": "", "type": "string" },
+    { "key": "password", "value": "", "type": "secret" },
+    { "key": "accessToken", "value": "", "type": "secret" }
+  ]
+}
