@@ -235,6 +235,20 @@ describe('CourseHub API (e2e)', () => {
         });
       });
 
+      const receivedEvents: unknown[] = [];
+      socket.on('course.created', (payload: unknown) => {
+        receivedEvents.push(payload);
+      });
+
+      await request(app.getHttpServer())
+        .post('/api/v1/courses')
+        .set('Authorization', 'Bearer ' + studentToken)
+        .send({ title: `forbidden-ws-${runId}`, level: 'beginner' })
+        .expect(403);
+
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(receivedEvents).toHaveLength(0);
+
       const title = `ws-course-${runId}`;
       await request(app.getHttpServer())
         .post('/api/v1/courses')

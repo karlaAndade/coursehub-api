@@ -59,7 +59,7 @@ El workflow de GitHub Actions incluye `container-smoke`: en un runner temporal c
 
 ## Extensión mínima: WebSocket
 
-La única extensión de esta entrega es Socket.IO en el namespace `/events`. Después de crear un curso por REST (`POST /api/v1/courses`), el servidor emite `course.created` con solo `id`, `title` y `level`. Son campos del recurso público; no se envían correo, rol, propietario ni token. El namespace permite conexiones de navegador solo desde `CORS_ORIGINS`. Esta extensión es una notificación en memoria para demostrar eventos en tiempo real; no es una cola durable y los clientes desconectados no reciben eventos anteriores.
+La única extensión de esta entrega es Socket.IO en el namespace `/events`. La conexión escucha únicamente datos públicos (`id`, `title` y `level`); no recibe correo, rol, propietario ni token y no requiere autenticación. La creación que produce la notificación sí está protegida por REST: `POST /api/v1/courses` requiere JWT válido y rol `teacher` o `admin`, y solo tras crear correctamente emite `course.created`. El namespace permite conexiones de navegador solo desde `CORS_ORIGINS` (CORS no sustituye autenticación ni es control de acceso para clientes no navegador). Esta extensión es una notificación en memoria; no es una cola durable y los clientes desconectados no reciben eventos anteriores.
 
 La prueba e2e abre una conexión WebSocket real, crea un curso con el usuario docente de prueba y comprueba el evento recibido. Ejecútala con `npm run test:e2e`. Un cliente Socket.IO compatible puede escuchar el evento así:
 
