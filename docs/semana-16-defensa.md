@@ -12,6 +12,18 @@
 
 La evidencia Docker es una construcción y prueba efímera en GitHub Actions; el equipo local no tenía habilitada la virtualización requerida por Docker Desktop. No se afirma que la API esté desplegada en producción ni que la prueba corta certifique capacidad de producción.
 
+## Revisión integral: riesgos y cambio seleccionado
+
+| Riesgo observado                                                                                     | Impacto                                                                  | Esfuerzo                                                                               | Tratamiento                                                                                                          |
+| ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Una imagen podría ejecutarse como root o incluir por error archivos de entorno locales.              | Alto: amplía el impacto de una vulneración y puede exponer credenciales. | Bajo: comprobación automatizada en el smoke test.                                      | **Seleccionado:** CI comprueba que el UID del proceso no sea `0` y que no existan `/app/.env` ni `/app/.env.docker`. |
+| Docker Desktop no se pudo instalar en el equipo por falta de permisos para habilitar virtualización. | Medio: no permite una ejecución manual local del Compose.                | Alto: depende de TI/admin y reinicio del equipo.                                       | El runner efímero de GitHub construye y ejecuta la imagen con valores desechables; no equivale a despliegue real.    |
+| La carga registrada cubre un solo GET, con 12 muestras y concurrencia uno.                           | Medio: no detecta saturación bajo concurrencia ni estima capacidad.      | Bajo para repetir una observación; alto para un benchmark representativo y autorizado. | El informe declara ruta, duración, concurrencia, latencias y límites; no se presenta como certificación.             |
+
+### Cambio aplicado y comprobación
+
+El workflow `container-smoke` verifica el UID y la ausencia de `.env` en el contenedor en ejecución, además de salud y endpoints. Esto valida de forma reproducible dos propiedades de la imagen que antes dependían solo de leer el Dockerfile y `.dockerignore`. La evidencia se obtiene al ejecutar la CI actualizada; si el workflow aún no ha corrido para este cambio, no se debe afirmar que la nueva aserción ya pasó.
+
 ## Demostración técnica (3–5 minutos)
 
 1. Abrir la ejecución exitosa de [GitHub Actions](https://github.com/karlaAndade/coursehub-api/actions) y señalar `validate` y `container-smoke`: imagen construida, PostgreSQL listo y endpoints públicos comprobados.
@@ -29,6 +41,7 @@ La evidencia Docker es una construcción y prueba efímera en GitHub Actions; el
 - **Configuración externa:** credenciales y clave JWT se inyectan desde el entorno; ejemplos locales son marcadores, no secretos. En producción `DATABASE_SYNCHRONIZE=false`.
 - **WebSocket pequeño:** complementa REST para una notificación en tiempo real; es volátil y no pretende reemplazar una cola durable.
 - **Carga conservadora:** una única ruta pública de lectura, concurrencia uno y un límite menor que el rate limit para evitar impacto.
+- **Refuerzo de cierre:** CI comprueba que el contenedor no corre como root ni contiene `.env`; la configuración se inyecta desde fuera de la imagen.
 
 ## Retrospectiva
 
