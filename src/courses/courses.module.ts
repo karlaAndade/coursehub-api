@@ -6,11 +6,13 @@ import { CoursesUseCases } from './application/courses.use-cases.js';
 import { UpdateCourseUseCase } from './application/update-course.use-case.js';
 import { COURSE_REPOSITORY } from './domain/course-repository.port.js';
 import { TypeOrmCourseRepository } from './infrastructure/typeorm-course.repository.js';
+import { CoursesGateway } from './courses.gateway.js';
 
 @Module({
   imports: [TypeOrmModule.forFeature([Course])],
   controllers: [CoursesController],
   providers: [
+    CoursesGateway,
     CoursesUseCases,
     UpdateCourseUseCase,
     { provide: COURSE_REPOSITORY, useClass: TypeOrmCourseRepository },

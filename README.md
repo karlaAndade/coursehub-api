@@ -14,15 +14,17 @@ API REST construida con NestJS, TypeORM y PostgreSQL para gestionar cursos, estu
 
 Copia `.env.example` como `.env` y completa los valores reales. El archivo `.env` está ignorado por Git y no debe publicarse.
 
-| Variable | Descripción | Ejemplo |
-|---|---|---|
-| `DATABASE_HOST` | Servidor de PostgreSQL | `localhost` |
-| `DATABASE_PORT` | Puerto de PostgreSQL | `5432` |
-| `DATABASE_NAME` | Nombre de la base de datos | `coursehub` |
-| `DATABASE_USER` | Usuario de PostgreSQL | `postgres` |
-| `DATABASE_PASSWORD` | Contraseña del usuario | (tu contraseña) |
-| `DATABASE_SYNCHRONIZE` | `true` crea y actualiza las tablas automáticamente | `true` |
-| `CORS_ORIGINS` | Orígenes web permitidos, separados por coma y sin rutas | `http://localhost:3000,http://localhost:5173` |
+| Variable               | Descripción                                             | Ejemplo                                       |
+| ---------------------- | ------------------------------------------------------- | --------------------------------------------- |
+| `DATABASE_HOST`        | Servidor de PostgreSQL                                  | `localhost`                                   |
+| `DATABASE_PORT`        | Puerto de PostgreSQL                                    | `5432`                                        |
+| `DATABASE_NAME`        | Nombre de la base de datos                              | `coursehub`                                   |
+| `DATABASE_USER`        | Usuario de PostgreSQL                                   | `postgres`                                    |
+| `DATABASE_PASSWORD`    | Contraseña del usuario                                  | (tu contraseña)                               |
+| `DATABASE_SYNCHRONIZE` | `true` crea y actualiza las tablas automáticamente      | `true`                                        |
+| `JWT_SECRET`           | Secreto de firma JWT (mínimo 32 caracteres)             | (secreto local aleatorio)                     |
+| `JWT_EXPIRES_IN`       | Vigencia del token                                      | `15m`                                         |
+| `CORS_ORIGINS`         | Orígenes web permitidos, separados por coma y sin rutas | `http://localhost:3000,http://localhost:5173` |
 
 `DATABASE_SYNCHRONIZE=true` se usa para desarrollo local. En pruebas e2e solo se permite con `NODE_ENV=test` y un `DATABASE_NAME` terminado en `_test`; producción nunca sincroniza automáticamente y debe gestionar el esquema con migraciones.
 
@@ -33,6 +35,49 @@ Copia `.env.example` como `.env` y completa los valores reales. El archivo `.env
 
 La API queda disponible bajo `http://localhost:3000/api/v1`. La versión pública vigente es `1.0.0`; Swagger UI está en `http://localhost:3000/api/v1/docs` y el documento OpenAPI JSON en `http://localhost:3000/api/v1/docs-json`. Los ejemplos de rutas de las tablas siguientes son relativos al prefijo `/api/v1`.
 
+## Entrega reproducible en Docker
+
+Se requiere Docker Engine y Docker Compose v2. La imagen usa dos etapas: compila TypeScript en `node:24-alpine`, elimina dependencias de desarrollo y ejecuta `dist` como el usuario sin privilegios `node`. `.dockerignore` excluye `.env`, dependencias, salida de compilación y archivos locales.
+
+Para una práctica local con una base PostgreSQL aislada:
+
+1. Copia `.env.docker.example` a `.env.docker` y reemplaza los valores de práctica por secretos locales no reutilizados. No compartas ni subas `.env.docker`.
+2. Construye y arranca API y PostgreSQL:
+
+       npm run compose:up
+
+   Equivale a `docker compose --env-file .env.docker up --build`. Compose espera a que PostgreSQL esté saludable y comprueba la API en `/api/v1/welcome`.
+
+3. Comprueba `http://localhost:3000/api/v1/docs` y ejecuta el flujo principal documentado arriba.
+4. Detén los contenedores sin borrar la base persistente:
+
+       npm run compose:down
+
+La configuración de ejemplo usa `NODE_ENV=development` y `DATABASE_SYNCHRONIZE=true` únicamente para crear el esquema de práctica. No es una configuración de despliegue público. Para un entorno real, la plataforma debe inyectar `DATABASE_PASSWORD` y `JWT_SECRET` desde su gestor de secretos; establece `NODE_ENV=production` y `DATABASE_SYNCHRONIZE=false`, termina TLS en una plataforma confiable y aplica migraciones revisadas antes de iniciar la API. No incluyas secretos en la imagen, el repositorio ni los logs.
+
+El workflow de GitHub Actions incluye `container-smoke`: en un runner temporal con Docker construye la imagen, levanta PostgreSQL y la API usando únicamente valores desechables generados por el workflow, y verifica salud, OpenAPI y el listado de cursos. No publica la imagen. Si el equipo local no tiene los requisitos de virtualización para Docker Desktop, se puede revisar el resultado de este job en la pestaña **Actions** del repositorio después de subir el cambio.
+
+## Extensión mínima: WebSocket
+
+La única extensión de esta entrega es Socket.IO en el namespace `/events`. Después de crear un curso por REST (`POST /api/v1/courses`), el servidor emite `course.created` con solo `id`, `title` y `level`. Son campos del recurso público; no se envían correo, rol, propietario ni token. El namespace permite conexiones de navegador solo desde `CORS_ORIGINS`. Esta extensión es una notificación en memoria para demostrar eventos en tiempo real; no es una cola durable y los clientes desconectados no reciben eventos anteriores.
+
+La prueba e2e abre una conexión WebSocket real, crea un curso con el usuario docente de prueba y comprueba el evento recibido. Ejecútala con `npm run test:e2e`. Un cliente Socket.IO compatible puede escuchar el evento así:
+
+    import { io } from 'socket.io-client';
+    const socket = io('http://localhost:3000/events');
+    socket.on('course.created', (course) => console.log(course));
+
+Para la demostración, inicia ese cliente y crea un curso autorizado en Swagger o Thunder Client; debe llegar el objeto con los tres campos públicos.
+
+## Prueba de carga local
+
+`npm run test:load` realiza 12 solicitudes de solo lectura a `GET /api/v1/courses?page=1&limit=1`, separadas por cuatro segundos. El máximo configurable es 15 solicitudes, por debajo del límite global de 20 por minuto. No crea ni modifica datos. Se ejecuta únicamente contra una API local o un entorno de práctica para el que tengas autorización:
+
+    $env:BASE_URL = 'http://localhost:3000/api/v1'
+    npm run test:load
+
+El comando imprime códigos HTTP y latencias mínima, mediana, p95 y máxima en JSON; cualquier respuesta diferente de `200` falla la ejecución. Esta prueba corta es una comprobación básica, no un benchmark de capacidad ni una proyección de producción. Registra en [`docs/semana-15-load-test.md`](./docs/semana-15-load-test.md) fecha, entorno, resultado y observaciones de la ejecución local.
+
 ### Política de versionado
 
 - La versión mayor se identifica en la ruta: `/api/v1`. Los cambios incompatibles —por ejemplo, eliminar o renombrar rutas/campos, cambiar tipos o alterar el significado de una operación— requieren una nueva versión mayor (`/api/v2`); no se cambian silenciosamente dentro de `/api/v1`.
@@ -42,12 +87,12 @@ La API queda disponible bajo `http://localhost:3000/api/v1`. La versión públic
 
 La colección Postman importable está en [`postman/CourseHub API.postman_collection.json`](./postman/CourseHub%20API.postman_collection.json). Define `baseUrl` y completa `email` y `password` en un entorno local no exportado; crea también `accessToken` como variable secreta de entorno, donde se guardará el JWT al iniciar sesión. Ejecuta las solicitudes en orden: registrar cuenta, iniciar sesión, leer cursos, consultar `/auth/me` y crear un curso para comprobar el `403` esperado de una cuenta `student`. La documentación Swagger agrupa el contrato por Autenticación, Cursos, Estudiantes y Matrículas; `GET /auth/me` muestra Bearer JWT y su respuesta `401`, mientras las operaciones de cursos con roles describen `401` y `403`.
 
-| Paso de la demostración | Solicitud de la colección | Contrato en Swagger |
-|---|---|---|
-| Registrar o iniciar sesión | `1. Registrar cuenta` o `2. Iniciar sesión` | **Autenticación** → `POST /api/v1/auth/register` o `POST /api/v1/auth/login` |
-| Leer un recurso | `3. Leer cursos` | **Cursos** → `GET /api/v1/courses` |
-| Ejecutar una operación protegida | `4. Verificar identidad` | **Autenticación** → `GET /api/v1/auth/me`, Bearer JWT y `401` |
-| Verificar autorización por rol | `5. Verificar autorización de escritura` | **Cursos** → `POST /api/v1/courses`, Bearer JWT y respuesta `403` para `student` |
+| Paso de la demostración          | Solicitud de la colección                   | Contrato en Swagger                                                              |
+| -------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| Registrar o iniciar sesión       | `1. Registrar cuenta` o `2. Iniciar sesión` | **Autenticación** → `POST /api/v1/auth/register` o `POST /api/v1/auth/login`     |
+| Leer un recurso                  | `3. Leer cursos`                            | **Cursos** → `GET /api/v1/courses`                                               |
+| Ejecutar una operación protegida | `4. Verificar identidad`                    | **Autenticación** → `GET /api/v1/auth/me`, Bearer JWT y `401`                    |
+| Verificar autorización por rol   | `5. Verificar autorización de escritura`    | **Cursos** → `POST /api/v1/courses`, Bearer JWT y respuesta `403` para `student` |
 
 Con `DATABASE_SYNCHRONIZE=true`, las tablas `courses`, `students` y `enrollments` se crean solas al arrancar.
 
@@ -55,13 +100,13 @@ Con `DATABASE_SYNCHRONIZE=true`, las tablas `courses`, `students` y `enrollments
 
 ### Cursos
 
-| Método | Ruta | Descripción |
-|---|---|---|
-| POST | `/courses` | Crea un curso (`level`: `beginner`, `intermediate` o `advanced`) |
-| GET | `/courses` | Lista los cursos |
-| GET | `/courses/:id` | Consulta un curso |
-| PATCH | `/courses/:id` | Modifica un curso |
-| DELETE | `/courses/:id` | Elimina un curso |
+| Método | Ruta           | Descripción                                                      |
+| ------ | -------------- | ---------------------------------------------------------------- |
+| POST   | `/courses`     | Crea un curso (`level`: `beginner`, `intermediate` o `advanced`) |
+| GET    | `/courses`     | Lista los cursos                                                 |
+| GET    | `/courses/:id` | Consulta un curso                                                |
+| PATCH  | `/courses/:id` | Modifica un curso                                                |
+| DELETE | `/courses/:id` | Elimina un curso                                                 |
 
 ### Roles y propiedad de cursos
 
@@ -75,21 +120,21 @@ UPDATE users SET role = 'student' WHERE email = 'student@example.test';
 
 Inicia sesión nuevamente después de cambiar roles. El JWT identifica al usuario; la API obtiene el rol vigente de la base de datos en cada solicitud autenticada. `GET /auth/me` permite comprobar la identidad y el rol. No guardes contraseñas ni tokens reales en scripts o evidencia.
 
-| Acción | Admin | Docente propietario | Docente ajeno | Estudiante | Sin token |
-|---|---:|---:|---:|---:|---:|
-| `POST /courses` | 201 | 201 | 201 | 403 | 401 |
-| `PATCH /courses/:id` | 200 | 200 | 403 | 403 | 401 |
-| `DELETE /courses/:id` | 200 | 403 | 403 | 403 | 401 |
+| Acción                | Admin | Docente propietario | Docente ajeno | Estudiante | Sin token |
+| --------------------- | ----: | ------------------: | ------------: | ---------: | --------: |
+| `POST /courses`       |   201 |                 201 |           201 |        403 |       401 |
+| `PATCH /courses/:id`  |   200 |                 200 |           403 |        403 |       401 |
+| `DELETE /courses/:id` |   200 |                 403 |           403 |        403 |       401 |
 
 `DELETE /courses/:id` es la ruta exclusiva de administración: requiere un JWT válido y el rol `admin`. Para la demostración de propiedad, usa siempre `PATCH /courses/4` con el mismo cuerpo `{"title":"Updated course"}` y realiza estos cinco casos:
 
-| Caso | Token | Resultado | Motivo |
-|---|---|---|---|
-| Sin token | Ninguno | `401 Unauthorized` | La solicitud no tiene una identidad autenticada. |
-| Estudiante | JWT válido de `student` | `403 Forbidden` | Está autenticado, pero su rol no puede modificar cursos. |
-| Docente ajeno | JWT válido de un docente distinto al creador | `403 Forbidden` | Tiene rol de docente, pero el curso pertenece a otra persona. |
-| Docente propietario | JWT válido del docente creador | `200 OK` | Tiene el rol permitido y es propietario del curso. |
-| Administrador | JWT válido de `admin` | `200 OK` | El administrador puede modificar cursos sin ser su propietario. |
+| Caso                | Token                                        | Resultado          | Motivo                                                          |
+| ------------------- | -------------------------------------------- | ------------------ | --------------------------------------------------------------- |
+| Sin token           | Ninguno                                      | `401 Unauthorized` | La solicitud no tiene una identidad autenticada.                |
+| Estudiante          | JWT válido de `student`                      | `403 Forbidden`    | Está autenticado, pero su rol no puede modificar cursos.        |
+| Docente ajeno       | JWT válido de un docente distinto al creador | `403 Forbidden`    | Tiene rol de docente, pero el curso pertenece a otra persona.   |
+| Docente propietario | JWT válido del docente creador               | `200 OK`           | Tiene el rol permitido y es propietario del curso.              |
+| Administrador       | JWT válido de `admin`                        | `200 OK`           | El administrador puede modificar cursos sin ser su propietario. |
 
 Para obtener un caso de propiedad claro, inicia sesión como docente, crea el curso con `POST /courses` y conserva su `id`; usa ese ID en los cinco `PATCH`. El propietario se establece desde la identidad autenticada al crear el curso, no desde el cuerpo enviado por el cliente.
 
@@ -147,38 +192,38 @@ La sincronización está protegida: el esquema solo se genera automáticamente e
 
 ### Estudiantes
 
-| Método | Ruta | Descripción | Códigos |
-|---|---|---|---|
-| POST | `/students` | Crea un estudiante | 201, 400, 409 |
-| GET | `/students` | Lista con filtros opcionales y combinables `career`, `semester` e `isActive` | 200, 400 |
-| GET | `/students/:id` | Consulta un estudiante | 200, 400, 404 |
-| PATCH | `/students/:id` | Modifica un estudiante | 200, 400, 404, 409 |
-| DELETE | `/students/:id` | Elimina un estudiante activo y sus matrículas (un estudiante inactivo no se puede eliminar: 400) | 204, 400, 404 |
+| Método | Ruta            | Descripción                                                                                      | Códigos            |
+| ------ | --------------- | ------------------------------------------------------------------------------------------------ | ------------------ |
+| POST   | `/students`     | Crea un estudiante                                                                               | 201, 400, 409      |
+| GET    | `/students`     | Lista con filtros opcionales y combinables `career`, `semester` e `isActive`                     | 200, 400           |
+| GET    | `/students/:id` | Consulta un estudiante                                                                           | 200, 400, 404      |
+| PATCH  | `/students/:id` | Modifica un estudiante                                                                           | 200, 400, 404, 409 |
+| DELETE | `/students/:id` | Elimina un estudiante activo y sus matrículas (un estudiante inactivo no se puede eliminar: 400) | 204, 400, 404      |
 
 Campos del estudiante: `name`, `email` (único), `age`, `career`, `semester` (1 a 10) e `isActive`.
 
 ### Matrículas
 
-| Método | Ruta | Descripción | Códigos |
-|---|---|---|---|
-| POST | `/enrollments` | Crea una matrícula con `studentId` y `courseId` | 201, 400, 404, 409 |
-| GET | `/enrollments` | Lista matrículas, con filtros combinables `studentId` y `courseId` | 200, 400 |
-| GET | `/students/:studentId/enrollments` | Matrículas de un estudiante | 200, 400, 404 |
-| GET | `/courses/:courseId/enrollments` | Matrículas de un curso | 200, 400, 404 |
-| DELETE | `/enrollments/:id` | Cancela una matrícula | 204, 400, 404 |
+| Método | Ruta                               | Descripción                                                        | Códigos            |
+| ------ | ---------------------------------- | ------------------------------------------------------------------ | ------------------ |
+| POST   | `/enrollments`                     | Crea una matrícula con `studentId` y `courseId`                    | 201, 400, 404, 409 |
+| GET    | `/enrollments`                     | Lista matrículas, con filtros combinables `studentId` y `courseId` | 200, 400           |
+| GET    | `/students/:studentId/enrollments` | Matrículas de un estudiante                                        | 200, 400, 404      |
+| GET    | `/courses/:courseId/enrollments`   | Matrículas de un curso                                             | 200, 400, 404      |
+| DELETE | `/enrollments/:id`                 | Cancela una matrícula                                              | 204, 400, 404      |
 
 Las consultas de matrículas devuelven los datos completos de `student` y `course`.
 
 ## Reglas de negocio y códigos HTTP
 
-| Situación | Código |
-|---|---|
-| El estudiante o el curso no existe | 404 Not Found |
-| El estudiante está inactivo | 400 Bad Request |
-| La matrícula ya existe para esa pareja estudiante-curso | 409 Conflict |
-| El correo ya pertenece a otro estudiante (al crear o actualizar) | 409 Conflict |
-| Cuerpo, parámetro o filtro inválido | 400 Bad Request |
-| La matrícula a cancelar no existe | 404 Not Found |
+| Situación                                                        | Código          |
+| ---------------------------------------------------------------- | --------------- |
+| El estudiante o el curso no existe                               | 404 Not Found   |
+| El estudiante está inactivo                                      | 400 Bad Request |
+| La matrícula ya existe para esa pareja estudiante-curso          | 409 Conflict    |
+| El correo ya pertenece a otro estudiante (al crear o actualizar) | 409 Conflict    |
+| Cuerpo, parámetro o filtro inválido                              | 400 Bad Request |
+| La matrícula a cancelar no existe                                | 404 Not Found   |
 
 El orden de las comprobaciones al matricular es: existe el estudiante, existe el curso, el estudiante está activo y no hay una matrícula previa.
 

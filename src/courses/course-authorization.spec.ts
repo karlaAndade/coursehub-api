@@ -14,6 +14,7 @@ import type { CoursesRepository } from './domain/course-repository.port.js';
 import { CoursesUseCases } from './application/courses.use-cases.js';
 import { UpdateCourseUseCase } from './application/update-course.use-case.js';
 import { CoursesController } from './courses.controller.js';
+import { CoursesGateway } from './courses.gateway.js';
 
 type AuthenticatedRequest = Request & { user?: AuthenticatedUser };
 
@@ -71,6 +72,10 @@ describe('Course authorization over HTTP', () => {
       providers: [
         CoursesUseCases,
         UpdateCourseUseCase,
+        {
+          provide: CoursesGateway,
+          useValue: { publishCourseCreated: jest.fn() },
+        },
         {
           provide: COURSE_REPOSITORY,
           useValue: repository satisfies CoursesRepository,

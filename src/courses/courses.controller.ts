@@ -39,6 +39,7 @@ import {
   CourseListResponse,
   CourseResponse,
 } from '../openapi/api-models.js';
+import { CoursesGateway } from './courses.gateway.js';
 
 type RequestWithUser = Request & { user: AuthenticatedUser };
 
@@ -48,6 +49,7 @@ export class CoursesController {
   constructor(
     private readonly courses: CoursesUseCases,
     private readonly updateCourse: UpdateCourseUseCase,
+    private readonly coursesGateway: CoursesGateway,
   ) {}
   @Get()
   @ApiOperation({ summary: 'Listar cursos con paginación y ordenamiento' })
@@ -106,11 +108,13 @@ export class CoursesController {
     description: 'Se requiere rol teacher o admin',
     type: ApiErrorResponse,
   })
-  create(
+  async create(
     @Body() createCourseDto: CreateCourseDto,
     @Req() request: RequestWithUser,
   ) {
-    return this.courses.create(createCourseDto, request.user);
+    const course = await this.courses.create(createCourseDto, request.user);
+    this.coursesGateway.publishCourseCreated(course);
+    return course;
   }
   @Patch(':id')
   @UseGuards(JwtAuthGuard, RolesGuard)

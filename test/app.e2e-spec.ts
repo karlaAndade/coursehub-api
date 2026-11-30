@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource, In } from 'typeorm';
 import request from 'supertest';
+import { io } from 'socket.io-client';
 import { AppModule } from '../src/app.module.js';
 import { configureApp } from '../src/configure-app.js';
 import { configureOpenApi } from '../src/openapi/configure-openapi.js';
@@ -28,7 +29,7 @@ describe('CourseHub API (e2e)', () => {
     app = moduleFixture.createNestApplication();
     configureApp(app);
     configureOpenApi(app);
-    await app.init();
+    await app.listen(0);
 
     await request(app.getHttpServer())
       .post('/api/v1/auth/register')
@@ -127,12 +128,8 @@ describe('CourseHub API (e2e)', () => {
     expect(response.body.paths).toHaveProperty(
       '/api/v1/students/{studentId}/enrollments',
     );
-    expect(response.body.components.schemas).toHaveProperty(
-      'CreateCourseDto',
-    );
-    expect(response.body.components.schemas).toHaveProperty(
-      'CreateStudentDto',
-    );
+    expect(response.body.components.schemas).toHaveProperty('CreateCourseDto');
+    expect(response.body.components.schemas).toHaveProperty('CreateStudentDto');
     expect(response.body.components.schemas).toHaveProperty(
       'CreateEnrollmentDto',
     );
@@ -199,6 +196,60 @@ describe('CourseHub API (e2e)', () => {
           createdByUserId: teacherId,
         });
       });
+  });
+
+  it('broadcasts a public WebSocket event after a teacher creates a course', async () => {
+    const address = app.getHttpServer().address();
+    if (!address || typeof address === 'string') {
+      throw new Error('The e2e HTTP server has no TCP address.');
+    }
+
+    const socket = io(`http://127.0.0.1:${address.port}/events`, {
+      transports: ['websocket'],
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error('WebSocket connection timed out.')),
+          5_000,
+        );
+        socket.once('connect', () => {
+          clearTimeout(timeout);
+          resolve();
+        });
+        socket.once('connect_error', (error) => {
+          clearTimeout(timeout);
+          reject(error);
+        });
+      });
+
+      const event = new Promise<unknown>((resolve, reject) => {
+        const timeout = setTimeout(
+          () => reject(new Error('Course event was not received.')),
+          5_000,
+        );
+        socket.once('course.created', (payload: unknown) => {
+          clearTimeout(timeout);
+          resolve(payload);
+        });
+      });
+
+      const title = `ws-course-${runId}`;
+      await request(app.getHttpServer())
+        .post('/api/v1/courses')
+        .set('Authorization', 'Bearer ' + teacherToken)
+        .send({ title, level: 'beginner' })
+        .expect(201);
+
+      await expect(event).resolves.toEqual({
+        id: expect.any(Number),
+        title,
+        level: 'beginner',
+      });
+    } finally {
+      socket.disconnect();
+    }
   });
 
   it('rejects course creation without an access token', () => {

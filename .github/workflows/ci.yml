@@ -67,3 +67,41 @@ jobs:
         run: npm run test:security
       - name: End-to-end tests
         run: npm run test:e2e
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create runner-only practice configuration
+        run: |
+          cat > .env.docker <<'EOF'
+          NODE_ENV=development
+          DATABASE_NAME=coursehub_ci
+          DATABASE_USER=coursehub
+          DATABASE_PASSWORD=ci-only-database-password
+          DATABASE_SYNCHRONIZE=true
+          JWT_SECRET=ci-only-jwt-secret-with-no-production-value-1234
+          JWT_EXPIRES_IN=15m
+          CORS_ORIGINS=http://localhost:3000
+          EOF
+      - name: Build and start the image with PostgreSQL
+        run: docker compose --env-file .env.docker up --build --detach
+      - name: Verify container health and public endpoints
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://localhost:3000/api/v1/welcome > /dev/null; then
+              break
+            fi
+            if [ "$attempt" -eq 60 ]; then
+              docker compose --env-file .env.docker logs
+              exit 1
+            fi
+            sleep 2
+          done
+          curl --fail --silent http://localhost:3000/api/v1/docs-json > openapi.json
+          node -e "const fs=require('fs');const d=JSON.parse(fs.readFileSync('openapi.json','utf8'));if(d.info.version!=='1.0.0'||!d.paths['/api/v1/courses'])process.exit(1);console.log('Container health and OpenAPI paths verified')"
+          curl --fail --silent "http://localhost:3000/api/v1/courses?page=1&limit=1"
+      - name: Stop Compose services
+        if: always()
+        run: docker compose --env-file .env.docker down --volumes

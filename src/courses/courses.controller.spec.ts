@@ -11,20 +11,24 @@ import { UserRole } from '../users/user-role.enum.js';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../auth/types/jwt-payload.type.js';
+import { CoursesGateway } from './courses.gateway.js';
 
 describe('CoursesController', () => {
   let controller: CoursesController;
   let courses: { findAll: ReturnType<typeof jest.fn> };
   let updateCourse: { execute: ReturnType<typeof jest.fn> };
+  let coursesGateway: { publishCourseCreated: ReturnType<typeof jest.fn> };
 
   beforeEach(async () => {
     courses = { findAll: jest.fn() };
     updateCourse = { execute: jest.fn() };
+    coursesGateway = { publishCourseCreated: jest.fn() };
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CoursesController],
       providers: [
         { provide: CoursesUseCases, useValue: courses },
         { provide: UpdateCourseUseCase, useValue: updateCourse },
+        { provide: CoursesGateway, useValue: coursesGateway },
       ],
     }).compile();
 
