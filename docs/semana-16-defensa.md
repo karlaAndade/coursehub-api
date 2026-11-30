@@ -24,13 +24,26 @@ La evidencia Docker es una construcción y prueba efímera en GitHub Actions; el
 
 El workflow `container-smoke` verifica el UID y la ausencia de `.env` en el contenedor en ejecución, además de salud y endpoints. Esto valida de forma reproducible dos propiedades de la imagen que antes dependían solo de leer el Dockerfile y `.dockerignore`. La evidencia se obtiene al ejecutar la CI actualizada; si el workflow aún no ha corrido para este cambio, no se debe afirmar que la nueva aserción ya pasó.
 
-## Demostración técnica (3–5 minutos)
+## Sesión 32: demostración y defensa técnica
 
-1. Abrir la ejecución exitosa de [GitHub Actions](https://github.com/karlaAndade/coursehub-api/actions) y señalar `validate` y `container-smoke`: imagen construida, PostgreSQL listo y endpoints públicos comprobados.
-2. Abrir Swagger (`/api/v1/docs`) y mostrar la versión, un recurso, el esquema de entrada y respuestas de una operación protegida.
-3. En Thunder Client o la colección, mostrar `GET /api/v1/courses` (`200`) y el rechazo esperado de `POST /api/v1/courses` (`403`) para el rol `student`. No mostrar ni compartir contraseñas o JWT.
-4. Explicar el evento WebSocket: una creación REST autorizada emite `course.created` con `id`, `title` y `level`; la e2e verifica recepción y que un `student` no puede provocar una emisión.
-5. Señalar la evidencia de carga y explicar por qué 12 solicitudes secuenciales son una observación local limitada, no un benchmark.
+Guion sugerido de 5–7 minutos. Usa una cuenta y datos de práctica; no muestres contraseñas ni tokens.
+
+1. **Problema y alcance:** CourseHub gestiona cursos, estudiantes y matrículas. La API REST y PostgreSQL cubren ese flujo; la única extensión es una notificación Socket.IO.
+2. **Arquitectura:** muestra `PATCH /api/v1/courses/{id}` en `CoursesController`; `UpdateCourseUseCase` aplica la regla de propietario/rol mediante el puerto `CourseRepository`; `TypeOrmCourseRepository` persiste con TypeORM. La regla de negocio no depende de HTTP ni de TypeORM.
+3. **Seguridad:** en Thunder Client muestra el login y `GET /api/v1/auth/me` con Bearer (200). Sin token, la ruta responde 401; una cuenta `student` intentando `POST /api/v1/courses` recibe 403. Oculta el token en la pantalla y en las capturas.
+4. **Calidad:** enseña `src/courses/update-course.use-case.spec.ts` como prueba unitaria de propiedad y rechazo, y `test/app.e2e-spec.ts` como e2e de API, contrato y WebSocket. En GitHub Actions, muestra `validate` y `container-smoke` para el commit que estás defendiendo.
+5. **Contrato y operación:** abre Swagger en `http://localhost:3000/api/v1/docs`; señala `/api/v1`, el esquema DTO y los errores 401/403. Para ejecutar el proyecto, sigue los requisitos y variables de [`README.md`](../README.md); los secretos se configuran localmente y no se incluyen en el repositorio.
+6. **Extensión y límite:** una creación autorizada de curso emite `course.created` con `id`, `title` y `level`. Explica que Socket.IO es en memoria y no conserva eventos para clientes desconectados. La carga documentada es pequeña y secuencial, no certifica capacidad de producción.
+
+### Respuestas breves para la defensa
+
+- **¿Por qué la regla vive en un caso de uso y no en el controlador?** El caso de uso concentra la regla de propiedad y roles y puede probarse sin HTTP ni base de datos. El controlador traduce la petición y delega.
+- **¿Qué diferencia hay entre 401 y 403?** 401 significa que falta una identidad autenticada válida; 403, que la identidad existe pero no tiene permiso para esa operación.
+- **¿Qué prueba detectaría una regresión importante?** La unitaria de `UpdateCourseUseCase` detecta cambios indebidos a reglas de propiedad; la e2e comprueba el flujo HTTP, autenticación, contrato y emisión WebSocket.
+- **¿Cómo inicia otra persona la aplicación sin recibir secretos?** Sigue el README, configura su propio `.env` desde `.env.example` y usa credenciales locales de práctica. No se comparten ni suben los valores reales.
+- **¿Cuál es un límite conocido y la siguiente mejora?** Los eventos WebSocket son volátiles; si se necesita entrega durable, se evaluaría un broker. La prueba de carga actual tampoco estima capacidad concurrente.
+
+**Plan alterno:** si la conexión o la demo local falla, muestra capturas sin credenciales y la ejecución de CI junto con los informes del repositorio. Aclara qué evidencia es registrada y qué comportamiento no se pudo repetir en vivo; las capturas no sustituyen una prueba ejecutada.
 
 ## Decisiones que defender
 
